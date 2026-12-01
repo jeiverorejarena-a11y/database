@@ -73,3 +73,25 @@ secreto `<env>-unipaz-repositorio/master-credentials`.
 
 - Pausado: $0 de cómputo; storage ~$0.10/GB-mes; secreto $0.40/mes.
 - Activo: ~$0.12 por ACU-hora (máximo 1 ACU → techo ~$0.12/h).
+
+## Migraciones de esquema
+
+Los cambios de esquema viven en `migrations/` (SQL idempotente, numerado) y se
+aplican por Data API con `scripts/dbq.py`. Cada migración aplicada queda
+registrada en `unipaz_repositorio.schema_migraciones`.
+
+| Versión | Archivo | Qué hace |
+|---|---|---|
+| 001 | `migrations/001_carga_documentos.sql` | Agrega `archivo_s3_key`, `creado_en`, `creado_por` y la columna de búsqueda sin tildes (`busqueda`, con índice `pg_trgm`) a `trabajos_grado`. No modifica datos existentes. |
+
+```powershell
+# Antes de migrar en prod: snapshot manual del cluster
+aws rds create-db-cluster-snapshot --db-cluster-identifier <cluster-id> `
+  --db-cluster-snapshot-identifier prod-unipaz-pre-migracion-NNN-<fecha>
+
+python scripts/dbq.py -f migrations/001_carga_documentos.sql
+python scripts/dbq.py "SELECT * FROM unipaz_repositorio.schema_migraciones"
+```
+
+Nota: el `search_path` del usuario no incluye el schema `unipaz_repositorio`;
+las consultas deben usar el nombre calificado (`unipaz_repositorio.trabajos_grado`).
